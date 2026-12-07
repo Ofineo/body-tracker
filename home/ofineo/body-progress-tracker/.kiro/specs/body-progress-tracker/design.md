@@ -46,18 +46,17 @@ src/
       GoalSection.tsx
       StatusCard.tsx
       DashboardCharts.tsx
+      LimbSiteChart.tsx
+      E1RMChart.tsx
     forms/
       CheckInForm.tsx
       QuickLog.tsx
       TrainingSessionForm.tsx
-    history/
-      CheckInTable.tsx
     shared/
       ConfirmDialog.tsx
-      RangeWarningDialog.tsx
       DueTodayList.tsx
-      Disclaimer.tsx
       Nav.tsx
+      AppShell.tsx
 
   lib/
     db/
@@ -68,7 +67,6 @@ src/
     calc/
       bodyFat.ts
       trends.ts
-      leanMuscle.ts
       muscleFocus.ts
       progressStatus.ts
       recovery.ts
@@ -84,8 +82,6 @@ src/
     useProfile.ts
     useCheckIns.ts
     useTraining.ts
-    useDashboard.ts
-    useRecovery.ts
 
   types/
     index.ts
@@ -199,9 +195,16 @@ type MuscleGroup =
 - All data via Dexie (IndexedDB) — fully functional offline.
 - Manifest sets `display: standalone`.
 
+## Notifications
+
+- Daily reminder uses the browser Notification API via `setTimeout`.
+- Permission is requested when the user sets a reminder time in Settings.
+- `AppShell` reschedules the reminder on every page load from the saved profile.
+- Status (granted / denied / unsupported) is shown inline in Settings.
+
 ## Accessibility
 
 - WCAG 2.1 AA contrast throughout.
 - All inputs have associated labels.
-- Charts include text summaries.
+- Charts include `<figcaption>` text summaries for screen readers.
 - Tab order follows body measurement order top-to-bottom.

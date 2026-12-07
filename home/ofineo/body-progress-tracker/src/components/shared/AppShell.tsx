@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect } from 'react'
-import { getProfile, saveProfile, DEFAULT_PROFILE } from '@/lib/db/profile'
+import { getProfile, saveProfile } from '@/lib/db/profile'
+import { scheduleReminder } from '@/lib/reminders/notifications'
 import { useForm } from 'react-hook-form'
 import { format } from 'date-fns'
 
@@ -14,7 +15,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   })
 
   useEffect(() => {
-    getProfile().then(p => { if (!p) setNeedsSetup(true); setReady(true) })
+    getProfile().then(p => {
+      if (!p) {
+        setNeedsSetup(true)
+      } else {
+        scheduleReminder(p)
+      }
+      setReady(true)
+    })
   }, [])
 
   if (!ready) return null

@@ -39,8 +39,8 @@
 - [x] 3.9 Shared: ConfirmDialog, DueTodayList
 
 ## Phase 4 — Polish
-- [ ] 4.1 First-run profile setup prompt (if no profile saved)
-- [ ] 4.2 Notification API wiring for daily reminder
-- [ ] 4.3 Limb site chart on dashboard (toggle per site)
-- [ ] 4.4 e1RM-over-time chart per exercise (selectable)
-- [ ] 4.5 Linting clean pass
+- [x] 4.1 First-run profile setup prompt (if no profile saved)
+- [x] 4.2 Notification API wiring for daily reminder
+- [x] 4.3 Limb site chart on dashboard (toggle per site)
+- [x] 4.4 e1RM-over-time chart per exercise (selectable)
+- [x] 4.5 Linting clean pass

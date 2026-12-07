@@ -3,13 +3,20 @@ import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useProfile } from '@/hooks/useProfile'
 import { saveProfile } from '@/lib/db/profile'
+import { requestNotificationPermission, scheduleReminder } from '@/lib/reminders/notifications'
 
 type F = { heightCm: string; age: string; startDate: string; targetBodyFatPct: string; targetWaistCm: string; recoveryTrackingEnabled: boolean; reminderTimeHH: string; reminderTimeMM: string }
 
 export default function SettingsPage() {
   const profile = useProfile()
   const [saved, setSaved] = useState(false)
+  const [notifStatus, setNotifStatus] = useState<NotificationPermission | 'unsupported'>('default')
   const { register, handleSubmit, reset } = useForm<F>()
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    setNotifStatus('Notification' in window ? Notification.permission : 'unsupported')
+  }, [])
 
   useEffect(() => {
     reset({
@@ -23,14 +30,22 @@ export default function SettingsPage() {
   }, [profile, reset])
 
   async function onSubmit(v: F) {
-    await saveProfile({
+    const updated = {
       heightCm: parseFloat(v.heightCm), age: parseFloat(v.age), startDate: v.startDate,
       targetBodyFatPct: parseFloat(v.targetBodyFatPct),
       targetWaistCm: v.targetWaistCm ? parseFloat(v.targetWaistCm) : null,
       recoveryTrackingEnabled: v.recoveryTrackingEnabled,
       reminderTimeHH: v.reminderTimeHH ? parseInt(v.reminderTimeHH) : null,
       reminderTimeMM: v.reminderTimeMM ? parseInt(v.reminderTimeMM) : null,
-    })
+    }
+    // Request notification permission when a reminder time is set
+    if (updated.reminderTimeHH !== null) {
+      const perm = await requestNotificationPermission()
+      setNotifStatus(perm)
+    }
+    await saveProfile(updated)
+    // Reschedule reminder with updated profile
+    scheduleReminder({ ...profile, ...updated })
     setSaved(true); setTimeout(() => setSaved(false), 2000)
   }
 
@@ -66,7 +81,12 @@ export default function SettingsPage() {
             <div><label className="label" htmlFor="s-hh">Hour (0–23)</label><input id="s-hh" className="input" type="number" min={0} max={23} {...register('reminderTimeHH')} /></div>
             <div><label className="label" htmlFor="s-mm">Minute (0–59)</label><input id="s-mm" className="input" type="number" min={0} max={59} {...register('reminderTimeMM')} /></div>
           </div>
-          <p className="text-xs text-gray-400">Browser notifications must be allowed. Leave blank to disable.</p>
+          <div className="text-xs text-gray-400 space-y-1">
+            <p>Browser notifications must be allowed. Leave blank to disable.</p>
+            {notifStatus === 'unsupported' && <p className="text-amber-500">⚠ Notifications are not supported in this browser.</p>}
+            {notifStatus === 'denied' && <p className="text-red-500">✗ Notifications blocked — allow them in browser settings then save again.</p>}
+            {notifStatus === 'granted' && <p className="text-green-600">✓ Notifications allowed.</p>}
+          </div>
         </div>
         <div className="flex items-center gap-4">
           <button type="submit" className="btn-primary">Save settings</button>

@@ -6,6 +6,8 @@ import { allSevenDayAvgs } from '@/lib/calc/trends'
 import { recoveryBaseline } from '@/lib/calc/recovery'
 import { weeklyVolumeScore } from '@/lib/calc/muscleFocus'
 import { subWeeks, subMonths, parseISO, format } from 'date-fns'
+import LimbSiteChart from './LimbSiteChart'
+import E1RMChart from './E1RMChart'
 
 type Range = '4w' | '8w' | '6m' | 'all'
 const RANGES: { label: string; value: Range }[] = [
@@ -143,6 +145,9 @@ export default function DashboardCharts({ checkIns, sessions }: { checkIns: Chec
           </figure>
         </div>
       )}
+
+      <LimbSiteChart checkIns={filtered} />
+      <E1RMChart sessions={filterByRange(sessions, range)} />
     </div>
   )
 }
