@@ -1,8 +1,9 @@
 'use client'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { useRouter } from 'next/navigation'
 import { format } from 'date-fns'
+import Link from 'next/link'
 import { saveCheckIn, updateCheckIn } from '@/lib/db/checkins'
 import { useProfile } from '@/hooks/useProfile'
 import { useCheckIns } from '@/hooks/useCheckIns'
@@ -10,14 +11,22 @@ import type { CheckIn } from '@/types'
 type F = Record<string, string>
 const pf = (v: string | undefined) => v && v.trim() ? parseFloat(v.replace(',', '.')) : null
 const pi = (v: string | undefined) => v && v.trim() ? parseInt(v) : null
+const DRAFT_KEY = 'draft:checkin'
+function warnRange(label: string, val: number | null, min: number, max: number): string | null {
+  if (val === null) return null
+  if (val < min || val > max) return `${label} ${val} is outside the expected range (${min}–${max}). Check before saving.`
+  return null
+}
 export default function CheckInForm({ existing }: { existing?: CheckIn }) {
   const router = useRouter()
   const profile = useProfile()
   const checkIns = useCheckIns()
   const [error, setError] = useState<string | null>(null)
+  const [warnings, setWarnings] = useState<string[]>([])
+  // For new entries, pre-fill circumferences from last check-in but NOT recovery fields (E1)
   const last = [...checkIns].sort((a, b) => b.date.localeCompare(a.date))[0]
   const def = (f: keyof CheckIn) => String((existing ? existing[f] : last?.[f]) ?? '')
-  const { register, handleSubmit } = useForm<F>({
+  const { register, handleSubmit, watch, reset } = useForm<F>({
     defaultValues: {
       date: existing?.date ?? format(new Date(), 'yyyy-MM-dd'),
       bodyWeightKg: existing?.bodyWeightKg?.toString() ?? '',
@@ -30,14 +39,43 @@ export default function CheckInForm({ existing }: { existing?: CheckIn }) {
       sc0: existing?.skinfoldChest[0]?.toString() ?? '', sc1: existing?.skinfoldChest[1]?.toString() ?? '', sc2: existing?.skinfoldChest[2]?.toString() ?? '',
       sa0: existing?.skinfoldAbdomen[0]?.toString() ?? '', sa1: existing?.skinfoldAbdomen[1]?.toString() ?? '', sa2: existing?.skinfoldAbdomen[2]?.toString() ?? '',
       st0: existing?.skinfoldThigh[0]?.toString() ?? '', st1: existing?.skinfoldThigh[1]?.toString() ?? '', st2: existing?.skinfoldThigh[2]?.toString() ?? '',
-      sleepHours: '', sleepScore: '', rhr: '', notes: existing?.notes ?? '',
+      // E1: recovery fields always blank for new entries
+      sleepHours: existing?.sleepHours?.toString() ?? '',
+      sleepScore: existing?.sleepScore?.toString() ?? '',
+      rhr: existing?.rhr?.toString() ?? '',
+      notes: existing?.notes ?? '',
     },
   })
+  // E3: restore draft on mount (new entries only)
+  useEffect(() => {
+    if (!existing) {
+      const saved = localStorage.getItem(DRAFT_KEY)
+      if (saved) { try { reset(JSON.parse(saved)) } catch {} }
+    }
+  }, [existing, reset])
+  // E3: save draft on every change
+  const values = watch()
+  useEffect(() => {
+    if (!existing) localStorage.setItem(DRAFT_KEY, JSON.stringify(values))
+  }, [existing, values])
   async function onSubmit(v: F) {
+    // E2: range warnings
+    const w: string[] = []
+    const bw = pf(v.bodyWeightKg); const wa = pf(v.waistCm)
+    const sl = pf(v.sleepHours); const rh = pi(v.rhr)
+    const skinfolds = [pf(v.sc0),pf(v.sc1),pf(v.sc2),pf(v.sa0),pf(v.sa1),pf(v.sa2),pf(v.st0),pf(v.st1),pf(v.st2)].filter(x=>x!==null) as number[]
+    const bwW = warnRange('Body weight', bw, 40, 200)
+    const waW = warnRange('Waist', wa, 50, 180)
+    const slW = warnRange('Sleep hours', sl, 2, 14)
+    const rhW = warnRange('RHR', rh, 30, 120)
+    for (const sf of skinfolds) { const r = warnRange('Skinfold', sf, 2, 100); if (r) w.push(r) }
+    if (bwW) w.push(bwW); if (waW) w.push(waW); if (slW) w.push(slW); if (rhW) w.push(rhW)
+    if (w.length > 0 && warnings.length === 0) { setWarnings(w); return }
+    setWarnings([])
     try {
       const base = {
-        date: v.date, bodyWeightKg: pf(v.bodyWeightKg),
-        waistCm: pf(v.waistCm), chestCm: pf(v.chestCm), hipsCm: pf(v.hipsCm),
+        date: v.date, bodyWeightKg: bw,
+        waistCm: wa, chestCm: pf(v.chestCm), hipsCm: pf(v.hipsCm),
         thighLeftCm: pf(v.thighLeftCm), thighRightCm: pf(v.thighRightCm),
         calfLeftCm: pf(v.calfLeftCm), calfRightCm: pf(v.calfRightCm),
         upperArmRelaxedLeftCm: pf(v.upperArmRelaxedLeftCm), upperArmRelaxedRightCm: pf(v.upperArmRelaxedRightCm),
@@ -47,12 +85,13 @@ export default function CheckInForm({ existing }: { existing?: CheckIn }) {
         skinfoldAbdomen: [pf(v.sa0), pf(v.sa1), pf(v.sa2)] as [number | null, number | null, number | null],
         skinfoldThigh: [pf(v.st0), pf(v.st1), pf(v.st2)] as [number | null, number | null, number | null],
         ageAtCheckIn: profile.age, heightCmAtCheckIn: profile.heightCm,
-        sleepHours: pf(v.sleepHours), sleepScore: pi(v.sleepScore), rhr: pi(v.rhr),
+        sleepHours: sl, sleepScore: pi(v.sleepScore), rhr: rh,
         sleepSource: 'manual' as const, sleepScoreSource: 'manual' as const, rhrSource: 'manual' as const,
         notes: v.notes ?? '',
       }
       if (existing) await updateCheckIn(existing.id, base)
       else await saveCheckIn(base)
+      localStorage.removeItem(DRAFT_KEY)
       router.push('/')
     } catch { setError('Failed to save. Your data has not been lost — please try again.') }
   }
@@ -62,6 +101,16 @@ export default function CheckInForm({ existing }: { existing?: CheckIn }) {
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
       {error && <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl p-3 text-sm">{error}</div>}
+      {warnings.length > 0 && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-3 text-sm space-y-1">
+          <p className="font-semibold">Please check these values before saving:</p>
+          {warnings.map((w,i) => <p key={i}>⚠ {w}</p>)}
+          <div className="flex gap-3 mt-2">
+            <button type="submit" className="btn-primary text-sm">Save anyway</button>
+            <button type="button" className="btn-secondary text-sm" onClick={() => setWarnings([])}>Go back and fix</button>
+          </div>
+        </div>
+      )}
       <div className="card space-y-4">
         <h2 className="font-semibold">Date & Weight</h2>
         <div className="grid grid-cols-2 gap-3"><Fld id="ci-d" label="Date" name="date" /><Fld id="ci-w" label="Body weight (kg)" name="bodyWeightKg" /></div>
@@ -92,6 +141,9 @@ export default function CheckInForm({ existing }: { existing?: CheckIn }) {
       <div className="card">
         <label className="label" htmlFor="ci-no">Notes (max 500 chars)</label>
         <textarea id="ci-no" className="input resize-none" rows={3} maxLength={500} {...register('notes')} />
+      </div>
+      <div className="card bg-gray-50">
+        <p className="text-sm text-gray-500">Want to log a smart scale reading? <Link href="/scale/new" className="text-green-600 font-medium hover:underline">Log scale reading →</Link></p>
       </div>
       <div className="flex gap-3">
         <button type="submit" className="btn-primary">{existing ? 'Save changes' : 'Save check-in'}</button>

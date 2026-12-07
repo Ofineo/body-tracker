@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { format } from 'date-fns'
+import Link from 'next/link'
 import { upsertQuickLog, getCheckInByDate } from '@/lib/db/checkins'
 import ConfirmDialog from '@/components/shared/ConfirmDialog'
 interface F { w: string; s: string; sc: string; r: string }
@@ -31,9 +32,10 @@ export default function QuickLog() {
           <div><label className="label" htmlFor="qlsc">Sleep score</label><input id="qlsc" className="input" placeholder="0–100" {...register('sc')} /></div>
           <div><label className="label" htmlFor="qlr">RHR (bpm)</label><input id="qlr" className="input" placeholder="e.g. 55" {...register('r')} /></div>
         </div>
-        <div className="mt-3 flex items-center gap-3">
+        <div className="mt-3 flex items-center gap-3 flex-wrap">
           <button type="submit" className="btn-primary">Save</button>
           {saved && <span className="text-sm text-green-600 font-medium">✓ Saved</span>}
+          <Link href="/scale/new" className="text-sm text-green-600 font-medium hover:underline ml-auto">+ Log scale reading</Link>
         </div>
       </form>
       <ConfirmDialog open={!!pending} title="Replace existing values?" message="Some values already exist for today. This will replace them." confirmLabel="Replace"
